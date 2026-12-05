@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a26">
+<meta name="description" content="한국 근현대사 문제를 풀고 과일을 합쳐 수박을 완성하는 역사 수업용 게임">
+<title>독립의 씨앗 · 역사 퀴즈 과일 합치기</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="./style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='26' fill='%233f8f3f'/%3E%3Cpath d='M14 22q8 12 0 26M26 10q8 22 0 46M38 10q-8 22 0 46M50 22q-8 12 0 26' stroke='%23164d22' stroke-width='5' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<!-- 시작 화면 -->
+<main id="home" class="screen">
+  <section class="intro">
+    <p class="eyebrow">한국 근현대사 퀴즈 × 과일 합치기</p>
+    <h1>독립의 씨앗</h1>
+    <p class="lead">문제를 맞힐 때마다 과일 하나를 얻어요.<br>같은 과일끼리 부딪히면 더 큰 과일로 자라고,<br><strong>수박을 완성하면 게임 끝!</strong> 시간 제한은 없어요.</p>
+    <ol class="chain" id="homeChain" aria-label="과일 성장 순서"></ol>
+  </section>
+
+  <section class="setup card">
+    <label class="field">
+      <span>닉네임</span>
+      <input id="nickname" maxlength="12" autocomplete="off" placeholder="예: 3반 김씨앗">
+    </label>
+
+    <fieldset>
+      <legend>문제 고르기</legend>
+      <div class="modes">
+        <label class="mode">
+          <input type="radio" name="mode" value="basic" checked>
+          <span class="mode-body"><b>독립운동 이야기</b><small>기초 · 24문항 · 4지선다<br>3·1운동, 유관순, 임시정부, 광복군, 안중근, 윤봉길, 안창호, 김구</small></span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="exam">
+          <span class="mode-body"><b>한능검 심화</b><small>심화 · 100문항 · 5지선다<br>흥선대원군부터 오늘날까지</small></span>
+        </label>
+      </div>
+      <div class="eras" id="eras" hidden>
+        <label><input type="radio" name="era" value="all" checked><span>전체</span></label>
+        <label><input type="radio" name="era" value="open"><span>개항기·대한제국</span></label>
+        <label><input type="radio" name="era" value="colonial"><span>일제강점기</span></label>
+        <label><input type="radio" name="era" value="modern"><span>광복 이후</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>게임 길이</legend>
+      <div class="lengths">
+        <label><input type="radio" name="length" value="short" checked><span><b>한 판 짧게</b><small>6단계 · 약 20~30문제</small></span></label>
+        <label><input type="radio" name="length" value="long"><span><b>한 판 길게</b><small>7단계(참외 추가) · 약 40문제 이상</small></span></label>
+      </div>
+    </fieldset>
+
+    <button class="btn primary big" id="startBtn">게임 시작</button>
+    <button class="btn ghost" id="resumeBtn" hidden>이어서 하기</button>
+    <div class="row-btns">
+      <button class="btn ghost small" id="howBtn">게임 방법</button>
+      <button class="btn ghost small" id="qrBtn">접속 QR</button>
+      <button class="btn ghost small" id="recordBtn">내 기록</button>
+    </div>
+  </section>
+  <footer class="credit">문항 해설 출처: 국가보훈부·국사편찬위원회 등 공공 학습자료 · 배경음과 효과음은 브라우저에서 직접 만든 소리예요.</footer>
+</main>
+
+<!-- 게임 화면 -->
+<div id="game" class="screen" hidden>
+  <header class="topbar">
+    <button class="icon-btn" id="homeBtn" aria-label="처음 화면으로">←</button>
+    <div class="stat"><small>점수</small><b id="score">0</b></div>
+    <div class="stat"><small>정답</small><b id="solved">0</b></div>
+    <div class="stat"><small>연속</small><b id="streak">0</b></div>
+    <div class="stat next"><small>다음</small><canvas id="nextCanvas" width="72" height="72" aria-label="다음 과일"></canvas></div>
+    <button class="icon-btn" id="musicBtn" aria-pressed="false" aria-label="배경음 켜기">♪</button>
+    <button class="icon-btn" id="sfxBtn" aria-pressed="true" aria-label="효과음 끄기">🔊</button>
+  </header>
+
+  <section class="board">
+    <div class="arena" id="arena">
+      <canvas id="field" aria-label="과일 상자. 좌우로 움직여 위치를 정하고 눌러서 떨어뜨리세요."></canvas>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <ol class="chain mini" id="gameChain" aria-label="성장 단계"></ol>
+  </section>
+
+  <section class="quiz card" id="quiz" aria-live="polite">
+    <div class="q-meta"><span class="chip" id="qCat"></span><span id="qNum"></span></div>
+    <h2 id="qText"></h2>
+    <div class="choices" id="choices"></div>
+    <div class="feedback" id="feedback" hidden></div>
+    <button class="btn primary" id="nextBtn" hidden>다음 문제</button>
+  </section>
+</div>
+
+<!-- 결과 -->
+<div id="win" class="overlay" hidden>
+  <div class="win-card card">
+    <canvas id="winCanvas" width="320" height="220" aria-hidden="true"></canvas>
+    <p class="eyebrow">수박 완성!</p>
+    <h2 id="winTitle"></h2>
+    <div class="win-stats" id="winStats"></div>
+    <div class="review" id="review"></div>
+    <div class="row-btns">
+      <button class="btn primary" id="againBtn">한 판 더</button>
+      <button class="btn ghost" id="toHomeBtn">처음으로</button>
+    </div>
+  </div>
+</div>
+
+<!-- 안내 창 -->
+<dialog id="dialog">
+  <div class="dialog-body" id="dialogBody"></div>
+  <form method="dialog"><button class="btn primary">닫기</button></form>
+</dialog>
+
+<script src="./basic-questions.js?v=1"></script>
+<script src="../exam-questions.js?v=1"></script>
+<script src="./game.js?v=1"></script>
+</body>
+</html>
