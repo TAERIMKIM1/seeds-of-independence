@@ -11,9 +11,10 @@ const sources = [
 ];
 const $ = id => document.getElementById(id);
 const canvas = $('field'), ctx = canvas.getContext('2d');
-const kinds = ['들깨','조','기장','수수','팥','콩'];
+const kinds = ['🍒','🍇','🍊','🍎','🍈','🍉'];
+const fruitNames = ['체리','포도','귤','사과','멜론','수박'];
 const radii = [14,19,26,34,43,54];
-const colors = ['#9481ab','#e5bc63','#bf9457','#bf7654','#a84d5b','#8fa65b'];
+const colors = ['#ea6c80','#af8be6','#f0aa5b','#ed8074','#d2df82','#7cc988'];
 const w = canvas.width, h = canvas.height;
 let mode = 'home', player = '', deadline = 0, score = 0, solved = 0, deck = [], index = 0;
 let x = w / 2, fruit = 0, earned = false, bodies = [], attempted = 0, phase = '';
@@ -42,6 +43,12 @@ function active() {
   }
   return true;
 }
+function showFruit(id, kind) {
+  const label = $(id);
+  label.textContent = kind === undefined ? '—' : kinds[kind];
+  if (kind === undefined) label.removeAttribute('aria-label');
+  else label.setAttribute('aria-label',fruitNames[kind]);
+}
 function updateScore(points) {
   score += points;
   $('score').textContent = score.toLocaleString('ko-KR');
@@ -53,7 +60,7 @@ function start() {
   effects = [];
   dragging = null;
   nextFruit = randomFruit();
-  $('nextFruit').textContent = kinds[nextFruit];
+  showFruit('nextFruit',nextFruit);
   score = solved = index = crowded = carry = lastTime = 0;
   x = w / 2;
   deck = shuffle(questions);
@@ -75,7 +82,7 @@ function nextQuestion() {
   attempted = 0;
   earned = false;
   $('drop').disabled = true;
-  $('fruit').textContent = '—';
+  showFruit('fruit');
   $('feedback').hidden = $('next').hidden = true;
   $('category').textContent = topic;
   $('prompt').textContent = question;
@@ -103,16 +110,16 @@ function choose(button, value) {
     if (choice.textContent === answer) choice.classList.add('correct');
   }
   phase = correct ? 'drop' : 'next';
-  feedback(correct ? '정답! 씨앗 1개를 놓으세요.' : '정답은 ' + answer + '예요.', explanation, source);
+  feedback(correct ? '정답! 과일 1개를 놓으세요.' : '정답은 ' + answer + '예요.', explanation, source);
   if (correct) {
     solved++;
     updateScore(10);
     fruit = nextFruit;
     nextFruit = randomFruit();
-    $('nextFruit').textContent = kinds[nextFruit];
+    showFruit('nextFruit',nextFruit);
     earned = true;
     $('drop').disabled = false;
-    $('fruit').textContent = kinds[fruit];
+    showFruit('fruit',fruit);
     $('drop').focus({preventScroll:true});
   } else showNext();
 }
@@ -144,7 +151,7 @@ function drop() {
   earned = false;
   phase = 'next';
   $('drop').disabled = true;
-  $('fruit').textContent = '—';
+  showFruit('fruit');
   showNext();
 }
 function clamp(n,min,max) { return Math.max(min,Math.min(n,max)); }
@@ -241,42 +248,22 @@ function drawEffects() {
   }
   ctx.restore();
 }
-function drawSeed(xPos,yPos,kind,r) {
-  ctx.save();
-  ctx.translate(xPos,yPos);
-  ctx.rotate([-0.28,0.05,-0.19,0.12,-0.33,0.20][kind]);
-  const gradient = ctx.createRadialGradient(-r*.35,-r*.46,1,0,0,r);
-  gradient.addColorStop(0,'#fff2c5');
-  gradient.addColorStop(.48,colors[kind]);
-  gradient.addColorStop(1,['#463c55','#876127','#664621','#733c2b','#592531','#42502e'][kind]);
+function drawFruit(xPos,yPos,kind,r) {
   ctx.beginPath();
-  if (kind >= 4) {
-    ctx.moveTo(-r*.99,-r*.14);
-    ctx.bezierCurveTo(-r*.83,-r*.94,r*.06,-r*.95,r*.72,-r*.67);
-    ctx.bezierCurveTo(r*1.16,-r*.45,r*1.07,r*.37,r*.68,r*.69);
-    ctx.bezierCurveTo(r*.16,r*1,-r*.05,r*.35,-r*.49,r*.63);
-    ctx.bezierCurveTo(-r*.86,r*.78,-r*1.1,r*.33,-r*.99,-r*.14);
-  } else {
-    ctx.ellipse(0,0,r*.95,r*[.74,.9,.83,.85][kind],0,0,2*Math.PI);
-  }
-  ctx.closePath();
+  ctx.arc(xPos,yPos,r,0,2*Math.PI);
+  const gradient = ctx.createRadialGradient(xPos-r*.34,yPos-r*.47,1,xPos,yPos,r);
+  gradient.addColorStop(0,'#ffffffe0');
+  gradient.addColorStop(.58,colors[kind]+'cf');
+  gradient.addColorStop(1,colors[kind]+'65');
   ctx.fillStyle = gradient;
   ctx.fill();
-  ctx.strokeStyle = '#fff4d19c';
-  ctx.lineWidth = 1.15;
+  ctx.strokeStyle = colors[kind];
+  ctx.lineWidth = 1.2;
   ctx.stroke();
-  ctx.restore();
-  ctx.save();
-  ctx.font = 'bold '+Math.max(11,Math.round(r*.47))+'px system-ui';
+  ctx.font = Math.round(r*1.47) + 'px "Segoe UI Emoji","Apple Color Emoji",sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 2.3;
-  ctx.strokeStyle = '#2d241b';
-  ctx.strokeText(kinds[kind],xPos,yPos);
-  ctx.fillStyle = '#fff7df';
-  ctx.fillText(kinds[kind],xPos,yPos);
-  ctx.restore();
+  ctx.fillText(kinds[kind],xPos,yPos+1);
 }
 function render() {
   ctx.clearRect(0,0,w,h);
@@ -288,10 +275,10 @@ function render() {
     const r=radii[fruit], aim=clamp(x,r,w-r);
     ctx.strokeStyle='#b3d67d70'; ctx.beginPath(); ctx.moveTo(aim,44); ctx.lineTo(aim,h); ctx.stroke();
     ctx.globalAlpha=.8;
-    drawSeed(aim,r+5,fruit,r);
+    drawFruit(aim,r+5,fruit,r);
     ctx.globalAlpha=1;
   }
-  for (const item of bodies) drawSeed(item.x,item.y,item.kind,item.r);
+  for (const item of bodies) drawFruit(item.x,item.y,item.kind,item.r);
   drawEffects();
 }
 function loop(now) {
