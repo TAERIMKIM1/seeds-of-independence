@@ -11,10 +11,9 @@ const sources = [
 ];
 const $ = id => document.getElementById(id);
 const canvas = $('field'), ctx = canvas.getContext('2d');
-const kinds = ['🍒','🍇','🍊','🍎','🍈','🍉'];
-const fruitNames = ['체리','포도','귤','사과','멜론','수박'];
+const fruitNames = ["대추","매실","감","사과","배","수박"];
 const radii = [14,19,26,34,43,54];
-const colors = ['#ea6c80','#af8be6','#f0aa5b','#ed8074','#d2df82','#7cc988'];
+const colors = ["#983e32","#81a94b","#e68035","#cd4944","#d1a450","#528956"];
 const w = canvas.width, h = canvas.height;
 let mode = 'home', player = '', deadline = 0, score = 0, solved = 0, deck = [], index = 0;
 let x = w / 2, fruit = 0, earned = false, bodies = [], attempted = 0, phase = '';
@@ -45,7 +44,8 @@ function active() {
 }
 function showFruit(id, kind) {
   const label = $(id);
-  label.textContent = kind === undefined ? '—' : kinds[kind];
+  if (kind === undefined) label.textContent = '—';
+  else label.replaceChildren(icon(kind),document.createTextNode(fruitNames[kind]));
   if (kind === undefined) label.removeAttribute('aria-label');
   else label.setAttribute('aria-label',fruitNames[kind]);
 }
@@ -54,6 +54,7 @@ function updateScore(points) {
   $('score').textContent = score.toLocaleString('ko-KR');
 }
 function start() {
+  if (soundButton) startMusic();
   deadline = Date.now() + 180000;
   runId = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random();
   bodies = [];
@@ -176,10 +177,10 @@ function simulate() {
         if (overlap <= 0) continue;
         if (a.kind === b.kind) {
           const kind = a.kind + 1;
-          const points = kind === kinds.length ? 100 : 10*(kind+1);
-          addEffect((a.x+b.x)/2,(a.y+b.y)/2,colors[Math.min(kind,kinds.length-1)],points);
+          const points = kind === fruitNames.length ? 100 : 10*(kind+1);
+          addEffect((a.x+b.x)/2,(a.y+b.y)/2,colors[Math.min(kind,fruitNames.length-1)],points);
           bodies.splice(j,1);
-          if (kind < kinds.length) {
+          if (kind < fruitNames.length) {
             const r = radii[kind];
             bodies[i] = {x:clamp((a.x+b.x)/2,r,w-r),y:(a.y+b.y)/2,vx:(a.vx+b.vx)/2,vy:-1,kind,r,age:0};
           } else bodies.splice(i,1);
@@ -239,7 +240,7 @@ function drawEffects() {
       ctx.beginPath();
       ctx.arc(x,y,8+spread*.85,0,Math.PI*2);
       ctx.stroke();
-      ctx.fillStyle = '#fff3ca';
+      ctx.fillStyle = '#773823';
       ctx.font = 'bold 18px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -248,32 +249,89 @@ function drawEffects() {
   }
   ctx.restore();
 }
+
+function icon(kind) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=48;
+  canvas.setAttribute('aria-hidden','true');
+  paintFruit(canvas.getContext('2d'),24,24,kind,20);
+  return canvas;
+}
+
+function paintFruit(context,xPos,yPos,kind,r) {
+  context.save();
+  context.translate(xPos,yPos);
+  context.scale(r,r);
+  const tones=['#55251d','#415b2a','#a94720','#7b2925','#8c642c','#29553a'];
+  const gradient=context.createRadialGradient(-.42,-.49,.03,.09,.13,1.24);
+  gradient.addColorStop(0,'#fff3bb');
+  gradient.addColorStop(.43,colors[kind]);
+  gradient.addColorStop(1,tones[kind]);
+  context.beginPath();
+  if(kind===4) {
+    context.moveTo(0,-.94);
+    context.bezierCurveTo(.47,-.98,.37,-.33,.76,-.08);
+    context.bezierCurveTo(1.29,.43,.71,.93,0,.94);
+    context.bezierCurveTo(-.71,.93,-1.29,.43,-.76,-.08);
+    context.bezierCurveTo(-.37,-.33,-.47,-.98,0,-.94);
+  } else if(kind===3) {
+    context.moveTo(0,-.58);
+    context.bezierCurveTo(1.12,-1.2,1.2,.31,.55,.85);
+    context.bezierCurveTo(.16,1.08,.13,.82,0,.84);
+    context.bezierCurveTo(-.13,.82,-.16,1.08,-.55,.85);
+    context.bezierCurveTo(-1.2,.31,-1.12,-1.2,0,-.58);
+  } else {
+    context.ellipse(0,.06,kind===0?.71:.93,kind===2?.76:.87,kind===0?.26:0,0,Math.PI*2);
+  }
+  context.closePath();
+  context.fillStyle=gradient;
+  context.fill();
+  context.lineWidth=.055;
+  context.strokeStyle=tones[kind];
+  context.stroke();
+  if(kind===5) {
+    context.save();
+    context.clip();
+    context.lineWidth=.12;
+    context.strokeStyle='#345d38';
+    for(const offset of [-.54,-.18,.18,.54]) {
+      context.beginPath();
+      context.moveTo(offset*.68,-.84);
+      context.bezierCurveTo(offset*1.5,-.29,offset*1.1,.35,offset*.72,.95);
+      context.stroke();
+    }
+    context.restore();
+  }
+  context.strokeStyle='#643c27';
+  context.lineWidth=.08;
+  context.lineCap='round';
+  context.beginPath();
+  context.moveTo(0,kind===3?-.58:-.69);
+  context.quadraticCurveTo(-.04,-.85,.05,-.97);
+  context.stroke();
+  context.fillStyle=kind===2?'#53613c':'#587747';
+  context.beginPath();
+  context.ellipse(.2,-.80,kind===2?.32:.25,.103,-.40,0,Math.PI*2);
+  context.fill();
+  if(kind===2) {
+    context.beginPath();
+    context.ellipse(-.2,-.75,.29,.1,.42,0,Math.PI*2);
+    context.fill();
+  }
+  context.restore();
+}
 function drawFruit(xPos,yPos,kind,r) {
-  ctx.beginPath();
-  ctx.arc(xPos,yPos,r,0,2*Math.PI);
-  const gradient = ctx.createRadialGradient(xPos-r*.34,yPos-r*.47,1,xPos,yPos,r);
-  gradient.addColorStop(0,'#ffffffe0');
-  gradient.addColorStop(.58,colors[kind]+'cf');
-  gradient.addColorStop(1,colors[kind]+'65');
-  ctx.fillStyle = gradient;
-  ctx.fill();
-  ctx.strokeStyle = colors[kind];
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.font = Math.round(r*1.47) + 'px "Segoe UI Emoji","Apple Color Emoji",sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(kinds[kind],xPos,yPos+1);
+  paintFruit(ctx,xPos,yPos,kind,r);
 }
 function render() {
   ctx.clearRect(0,0,w,h);
-  ctx.fillStyle='#30493c';
+  ctx.fillStyle='#a46b4c80';
   for (let row=72;row<h;row+=20) for (let col=10;col<w;col+=20) ctx.fillRect(col,row,1,1);
   ctx.beginPath(); ctx.setLineDash([5,5]); ctx.moveTo(0,44); ctx.lineTo(w,44);
-  ctx.strokeStyle=crowded ? '#ed8b79' : '#688676'; ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle=crowded ? '#ab3d31' : '#a47755'; ctx.stroke(); ctx.setLineDash([]);
   if (earned) {
     const r=radii[fruit], aim=clamp(x,r,w-r);
-    ctx.strokeStyle='#b3d67d70'; ctx.beginPath(); ctx.moveTo(aim,44); ctx.lineTo(aim,h); ctx.stroke();
+    ctx.strokeStyle='#925b476d'; ctx.beginPath(); ctx.moveTo(aim,44); ctx.lineTo(aim,h); ctx.stroke();
     ctx.globalAlpha=.8;
     drawFruit(aim,r+5,fruit,r);
     ctx.globalAlpha=1;
@@ -408,3 +466,82 @@ $('copy').onclick=async()=>{
   try { await navigator.clipboard.writeText(shareUrl); $('copy').textContent='복사 완료'; }
   catch { $('copy').textContent='게임 링크를 길게 눌러 복사하세요'; }
 };
+
+
+const soundButton = $('musicToggle');
+let musicWanted = true;
+try { musicWanted = localStorage.getItem('harvest-music') !== 'off'; } catch {}
+let musicContext, musicBus, musicTimer, musicTime, musicStep = 0;
+const melody = [62,null,67,69,67,null,64,null,62,64,67,null,69,67,64,null,
+  62,null,64,67,71,null,69,null,67,64,62,null,59,62,null,null];
+function pluck(time,note,gain,length) {
+  const pitch = 440*2**((note-69)/12);
+  const envelope = musicContext.createGain();
+  envelope.gain.setValueAtTime(.0001,time);
+  envelope.gain.exponentialRampToValueAtTime(gain,time+.023);
+  envelope.gain.exponentialRampToValueAtTime(.0001,time+length);
+  envelope.connect(musicBus);
+  for (const [ratio,type] of [[1,'triangle'],[2,'sine'],[3.01,'sine']]) {
+    const oscillator = musicContext.createOscillator(), partial = musicContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(pitch*ratio*1.011,time);
+    oscillator.frequency.exponentialRampToValueAtTime(pitch*ratio,time+.12);
+    partial.gain.value = ratio===1 ? .87 : .12/ratio;
+    oscillator.connect(partial).connect(envelope);
+    oscillator.start(time);
+    oscillator.stop(time+length+.04);
+    if (ratio===1) oscillator.onended=()=>envelope.disconnect();
+  }
+}
+function scheduleMusic() {
+  while (musicTime<musicContext.currentTime+.24) {
+    const note=melody[musicStep];
+    if(note!==null) pluck(musicTime,note,.23,1.55);
+    if(musicStep%8===0) pluck(musicTime+.08,musicStep%16===0?50:55,.13,2.5);
+    musicTime+=.49;
+    musicStep=(musicStep+1)%melody.length;
+  }
+}
+function setMusicButton() {
+  soundButton.textContent=musicWanted ? '♪ 음악 켬' : '♪ 음악 끔';
+  soundButton.setAttribute('aria-pressed',String(musicWanted));
+}
+async function startMusic() {
+  const Audio=window.AudioContext || window.webkitAudioContext;
+  if(!musicWanted || !Audio || document.hidden) return;
+  try {
+    if(!musicContext) {
+      musicContext=new Audio();
+      musicBus=musicContext.createGain();
+      musicBus.gain.value=.18;
+      musicBus.connect(musicContext.destination);
+    }
+    await musicContext.resume();
+    if(!musicWanted || document.hidden || musicTimer || musicContext.state!=='running') return;
+    musicTime=musicContext.currentTime+.07;
+    scheduleMusic();
+    musicTimer=setInterval(scheduleMusic,100);
+  } catch {}
+}
+function pauseMusic() {
+  clearInterval(musicTimer);
+  musicTimer=undefined;
+  if(musicContext?.state==='running') musicContext.suspend().catch(()=>{});
+}
+if(soundButton) {
+  setMusicButton();
+  soundButton.addEventListener('click',()=>{
+    musicWanted=!musicWanted;
+    try{localStorage.setItem('harvest-music',musicWanted?'on':'off');}catch{}
+    setMusicButton();
+    if(musicWanted) startMusic(); else pauseMusic();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) pauseMusic(); else if(musicContext) startMusic();
+  });
+}
+
+for (const decoration of document.querySelectorAll('canvas[data-fruit]')) {
+  paintFruit(decoration.getContext('2d'),decoration.width/2,decoration.height/2,
+    Number(decoration.dataset.fruit),decoration.width*.43);
+}
