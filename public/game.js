@@ -22,6 +22,72 @@ let nextFruit = 0, effects = [], dragging = null;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const randomFruit = () => Math.floor(Math.random() * 3);
 
+
+let examMode = false;
+let examFirst = 0;
+let examMissed = [];
+const examStorageKey = 'history-exam-checkpoint-v1';
+function readCheckpoint() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(examStorageKey));
+    if (saved && typeof saved.player === 'string' && Number.isInteger(saved.index)
+        && saved.index > 0 && saved.index < examQuestions.length
+        && Number.isInteger(saved.solved) && Number.isInteger(saved.score)
+        && Number.isInteger(saved.examFirst) && Array.isArray(saved.examMissed)
+        && saved.examMissed.every(i=>Number.isInteger(i) && i>=0 && i<saved.index)) return saved;
+  } catch {}
+  return null;
+}
+function rememberExam() {
+  const complete = index >= examQuestions.length;
+  try {
+    if (complete) localStorage.removeItem(examStorageKey);
+    else if (index > 0) localStorage.setItem(examStorageKey,JSON.stringify({
+      player,index,score,solved,examFirst,examMissed,nextFruit,bodies
+    }));
+  } catch {}
+}
+function updateResumeButton() {
+  const saved = readCheckpoint();
+  const button = $('resumeExam');
+  button.hidden = !saved;
+  if (saved) button.textContent = '이어서 풀기 · ' + saved.index + '/100 완료';
+}
+function showExamResults() {
+  ++rankRequest;
+  screen('results');
+  $('resultTag').textContent = '한능검 심화 · 시간 제한 없음';
+  $('resultTitle').textContent = '100문제 완료!';
+  $('resultText').textContent = player+' · 첫 답 정답 '+examFirst+'/100 · 최종 정답 '+solved+'/100 · 게임 '+score.toLocaleString('ko-KR')+'점';
+  $('replay').hidden = false;
+  $('rank').replaceChildren();
+  const review = $('examReview');
+  review.replaceChildren();
+  review.hidden = false;
+  const heading=document.createElement('h3');
+  heading.textContent='첫 답에서 틀린 문제 '+examMissed.length+'개';
+  review.append(heading);
+  if(!examMissed.length) {
+    const message=document.createElement('p');
+    message.textContent='모든 문제를 첫 답에서 맞혔어요.';
+    review.append(message);
+  }
+  for(const i of examMissed){
+    const [,question,answer,,,explanation,source]=examQuestions[i];
+    const item=document.createElement('details'), label=document.createElement('summary');
+    label.textContent=(i+1)+'번 · '+question;
+    const note=document.createElement('p');
+    note.textContent=answer+' — '+explanation;
+    const more=document.createElement('a');
+    more.href=source;
+    more.target='_blank';
+    more.rel='noopener';
+    more.textContent='관련 자료';
+    item.append(label,note,more);
+    review.append(item);
+  }
+}
+
 function shuffle(items) {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -36,7 +102,7 @@ function screen(name) {
 }
 function active() {
   if (mode !== 'play') return false;
-  if (Date.now() >= deadline) {
+  if (!examMode && Date.now() >= deadline) {
     finish();
     return false;
   }
@@ -53,7 +119,8 @@ function updateScore(points) {
   score += points;
   $('score').textContent = score.toLocaleString('ko-KR');
 }
-function start() {
+function start(training=false,saved=null) {
+  examMode=training;
   if (soundButton) startMusic();
   deadline = Date.now() + 180000;
   runId = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random();
@@ -64,7 +131,26 @@ function start() {
   showFruit('nextFruit',nextFruit);
   score = solved = index = crowded = carry = lastTime = 0;
   x = w / 2;
-  deck = shuffle(questions);
+  examFirst=0;
+  examMissed=[];
+  deck = examMode ? examQuestions : shuffle(questions);
+  if (saved) {
+    player=saved.player;
+    index=saved.index;
+    score=saved.score;
+    solved=saved.solved;
+    examFirst=saved.examFirst;
+    examMissed=saved.examMissed;
+    if (Number.isInteger(saved.nextFruit) && saved.nextFruit>=0 && saved.nextFruit<3) nextFruit=saved.nextFruit;
+    if (Array.isArray(saved.bodies)) bodies=saved.bodies;
+    showFruit('nextFruit',nextFruit);
+  }
+  $('play').dataset.exam=String(examMode);
+  $('examExit').hidden=!examMode;
+  $('progressLabel').textContent=examMode ? '문제 진행' : '남은 시간';
+  $('clock').max=examMode ? deck.length : 180;
+  $('clock').setAttribute('aria-label',examMode ? '완료한 문항 수' : '남은 시간');
+  $('time').classList.remove('danger');
   screen('play');
   updateScore(0);
   nextQuestion();
@@ -72,6 +158,11 @@ function start() {
 }
 function nextQuestion() {
   if (!active()) return;
+  if (index >= deck.length && examMode) {
+    cancelAnimationFrame(frame);
+    showExamResults();
+    return;
+  }
   if (index >= deck.length) {
     const previous = deck.at(-1);
     deck = shuffle(questions);
@@ -86,6 +177,11 @@ function nextQuestion() {
   showFruit('fruit');
   $('feedback').hidden = $('next').hidden = true;
   $('category').textContent = topic;
+  if (examMode) {
+    $('time').textContent=(index+1)+'/'+deck.length;
+    $('clock').value=index;
+    $('next').textContent=index===deck.length-1 ? '결과 보기' : '다음 문제';
+  } else $('next').textContent='다음 문제';
   $('prompt').textContent = question;
   $('choices').replaceChildren(...shuffle([answer,...distractors.split('|')]).map(value => {
     const button = document.createElement('button');
@@ -102,6 +198,7 @@ function choose(button, value) {
   button.classList.add(correct ? 'correct' : 'wrong');
   button.disabled = true;
   if (!correct && ++attempted === 1) {
+    if (examMode) examMissed.push(index);
     feedback('아쉬워요. 한 번 더!', hint);
     $('choices').querySelector('button:not(:disabled)')?.focus({preventScroll:true});
     return;
@@ -113,6 +210,7 @@ function choose(button, value) {
   phase = correct ? 'drop' : 'next';
   feedback(correct ? '정답! 과일 1개를 놓으세요.' : '정답은 ' + answer + '예요.', explanation, source);
   if (correct) {
+    if (examMode && attempted===0) examFirst++;
     solved++;
     updateScore(10);
     fruit = nextFruit;
@@ -132,7 +230,7 @@ function feedback(title, message, source) {
   box.replaceChildren(label, copy);
   if (source !== undefined) {
     const anchor = document.createElement('a');
-    anchor.href = sources[source];
+    anchor.href = typeof source === 'string' ? source : sources[source];
     anchor.target = '_blank';
     anchor.rel = 'noopener';
     anchor.textContent = '사료·학습자료 보기';
@@ -341,10 +439,12 @@ function render() {
 }
 function loop(now) {
   if (!active()) return;
-  const remaining = Math.max(0,Math.ceil((deadline-Date.now())/1000));
-  $('time').textContent = Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0');
-  $('clock').value = remaining;
-  $('time').classList.toggle('danger',remaining <= 20);
+  if (!examMode) {
+    const remaining = Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    $('time').textContent = Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0');
+    $('clock').value = remaining;
+    $('time').classList.toggle('danger',remaining <= 20);
+  }
   carry += lastTime ? Math.min(50,now-lastTime) : 0;
   lastTime = now;
   while (carry >= 1000/60) { simulate(); carry -= 1000/60; }
@@ -399,6 +499,7 @@ function displayRanks(rows, record, scope) {
   if (!rows.length) $('rank').textContent = '아직 등록된 기록이 없어요.';
 }
 function showResults(record) {
+  $('examReview').hidden=true;
   screen('results');
   $('resultTag').textContent = '순위 불러오는 중';
   $('resultTitle').textContent = record ? '3분 도전 완료!' : '순위표';
@@ -415,7 +516,12 @@ function finish() {
 $('entry').addEventListener('submit',event => {
   event.preventDefault();
   player = $('nick').value.trim();
-  if (player) start();
+  if (player) {
+    const training=event.submitter?.value!=='timed';
+    const saved=training ? readCheckpoint() : null;
+    if (saved && saved.player===player) start(true,saved);
+    else start(training);
+  }
   else {
     $('nick').setCustomValidity('닉네임을 입력하세요.');
     $('nick').reportValidity();
@@ -423,9 +529,27 @@ $('entry').addEventListener('submit',event => {
 });
 $('nick').addEventListener('input',()=>$('nick').setCustomValidity($('nick').value.trim() ? '' : '닉네임을 입력하세요.'));
 $('viewRanks').onclick=()=>showResults();
-$('homeButton').onclick=()=>screen('home');
-$('replay').onclick=start;
-$('next').onclick=()=>{ if (phase==='next' && active()){index++;nextQuestion();} };
+function goHome() {
+  updateResumeButton();
+  screen('home');
+}
+$('homeButton').onclick=goHome;
+$('examExit').onclick=()=>{
+  cancelAnimationFrame(frame);
+  goHome();
+};
+$('resumeExam').onclick=()=>{
+  const saved=readCheckpoint();
+  if(saved) start(true,saved);
+};
+$('replay').onclick=()=>start(examMode);
+$('next').onclick=()=>{
+  if (phase!=='next' || !active()) return;
+  index++;
+  if (examMode) rememberExam();
+  nextQuestion();
+};
+updateResumeButton();
 $('drop').onclick=drop;
 $('left').onclick=()=>{x=clamp(x-18,12,w-12);};
 $('right').onclick=()=>{x=clamp(x+18,12,w-12);};
