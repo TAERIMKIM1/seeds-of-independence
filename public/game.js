@@ -18,6 +18,9 @@ const w = canvas.width, h = canvas.height;
 let mode = 'home', player = '', deadline = 0, score = 0, solved = 0, deck = [], index = 0;
 let x = w / 2, fruit = 0, earned = false, bodies = [], attempted = 0, phase = '';
 let frame = 0, lastTime = 0, carry = 0, crowded = 0, runId;
+let nextFruit = 0, effects = [], dragging = null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const randomFruit = () => Math.floor(Math.random() * 3);
 
 function shuffle(items) {
   const copy = [...items];
@@ -47,6 +50,10 @@ function start() {
   deadline = Date.now() + 180000;
   runId = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random();
   bodies = [];
+  effects = [];
+  dragging = null;
+  nextFruit = randomFruit();
+  $('nextFruit').textContent = kinds[nextFruit];
   score = solved = index = crowded = carry = lastTime = 0;
   x = w / 2;
   deck = shuffle(questions);
@@ -100,7 +107,9 @@ function choose(button, value) {
   if (correct) {
     solved++;
     updateScore(10);
-    fruit = Math.floor(Math.random() * 3);
+    fruit = nextFruit;
+    nextFruit = randomFruit();
+    $('nextFruit').textContent = kinds[nextFruit];
     earned = true;
     $('drop').disabled = false;
     $('fruit').textContent = kinds[fruit];
@@ -131,7 +140,8 @@ function showNext() {
 function drop() {
   if (!active() || !earned) return;
   const r = radii[fruit];
-  bodies.push({x:clamp(x,r,w-r),y:r+5,vx:0,vy:0,kind:fruit,r,age:0});
+  bodies.push({x:clamp(x,r,w-r),y:r+5,vx:0,vy:1.8,kind:fruit,r,age:0});
+  addEffect(clamp(x,r,w-r),r+5,colors[fruit]);
   earned = false;
   phase = 'next';
   $('drop').disabled = true;
@@ -142,6 +152,8 @@ function drop() {
 function clamp(n,min,max) { return Math.max(min,Math.min(n,max)); }
 
 function simulate() {
+  for (const effect of effects) effect.age++;
+  effects = effects.filter(effect => effect.age < 38);
   for (const item of bodies) {
     item.age++;
     item.vy += .26;
@@ -159,12 +171,14 @@ function simulate() {
         if (overlap <= 0) continue;
         if (a.kind === b.kind) {
           const kind = a.kind + 1;
+          const points = kind === kinds.length ? 100 : 10*(kind+1);
+          addEffect((a.x+b.x)/2,(a.y+b.y)/2,colors[Math.min(kind,kinds.length-1)],points);
           bodies.splice(j,1);
           if (kind < kinds.length) {
             const r = radii[kind];
             bodies[i] = {x:clamp((a.x+b.x)/2,r,w-r),y:(a.y+b.y)/2,vx:(a.vx+b.vx)/2,vy:-1,kind,r,age:0};
           } else bodies.splice(i,1);
-          updateScore(kind === kinds.length ? 100 : 10*(kind+1));
+          updateScore(points);
           return;
         }
         const nx = distance ? dx/distance : 1, ny = distance ? dy/distance : 0;
@@ -194,16 +208,50 @@ function simulate() {
   if (crowded > 85) {
     bodies = [];
     crowded = 0;
-    $('field').animate([{opacity:.35},{opacity:1}],{duration:380});
+    if (!reduceMotion.matches) canvas.animate([{opacity:.35},{opacity:1}],{duration:380});
   }
+}
+function addEffect(xPos,yPos,color,points) {
+  if (!reduceMotion.matches) effects.push({x:xPos,y:yPos,color,points,age:0});
+}
+function drawEffects() {
+  ctx.save();
+  for (const effect of effects) {
+    const {age,x,y,color,points} = effect;
+    const count = points ? 12 : 5;
+    const spread = age*(points ? 1.5 : .7);
+    ctx.globalAlpha = 1-age/38;
+    ctx.fillStyle = color;
+    for (let i=0;i<count;i++) {
+      const angle = i*2*Math.PI/count;
+      ctx.beginPath();
+      ctx.arc(x+Math.cos(angle)*spread,y+Math.sin(angle)*spread,points ? 2.5 : 1.7,0,Math.PI*2);
+      ctx.fill();
+    }
+    if (points) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(x,y,8+spread*.85,0,Math.PI*2);
+      ctx.stroke();
+      ctx.fillStyle = '#fff3ca';
+      ctx.font = 'bold 18px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+'+points,x,clamp(y-12-age*.75,14,h-14));
+    }
+  }
+  ctx.restore();
 }
 function drawFruit(xPos,yPos,kind,r) {
   ctx.beginPath();
   ctx.arc(xPos,yPos,r,0,2*Math.PI);
-  ctx.fillStyle = colors[kind];
-  ctx.globalAlpha *= .27;
+  const gradient = ctx.createRadialGradient(xPos-r*.34,yPos-r*.47,1,xPos,yPos,r);
+  gradient.addColorStop(0,'#ffffffe0');
+  gradient.addColorStop(.58,colors[kind]+'cf');
+  gradient.addColorStop(1,colors[kind]+'65');
+  ctx.fillStyle = gradient;
   ctx.fill();
-  ctx.globalAlpha /= .27;
   ctx.strokeStyle = colors[kind];
   ctx.lineWidth = 1.2;
   ctx.stroke();
@@ -226,12 +274,14 @@ function render() {
     ctx.globalAlpha=1;
   }
   for (const item of bodies) drawFruit(item.x,item.y,item.kind,item.r);
+  drawEffects();
 }
 function loop(now) {
   if (!active()) return;
   const remaining = Math.max(0,Math.ceil((deadline-Date.now())/1000));
   $('time').textContent = Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0');
   $('clock').value = remaining;
+  $('time').classList.toggle('danger',remaining <= 20);
   carry += lastTime ? Math.min(50,now-lastTime) : 0;
   lastTime = now;
   while (carry >= 1000/60) { simulate(); carry -= 1000/60; }
@@ -320,8 +370,22 @@ function aim(event) {
   const rect=canvas.getBoundingClientRect();
   x=clamp((event.clientX-rect.left)*w/rect.width,12,w-12);
 }
-canvas.addEventListener('pointermove',event=>{if(event.pointerType==='mouse') aim(event);});
-canvas.addEventListener('pointerdown',event=>{ aim(event);drop(); });
+canvas.addEventListener('pointermove',event=>{
+  if (event.pointerType==='mouse' || dragging===event.pointerId) aim(event);
+});
+canvas.addEventListener('pointerdown',event=>{
+  if (!earned || !event.isPrimary) return;
+  dragging = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+  aim(event);
+});
+canvas.addEventListener('pointerup',event=>{
+  if (dragging!==event.pointerId) return;
+  dragging = null;
+  aim(event);
+  drop();
+});
+canvas.addEventListener('lostpointercapture',()=>{ dragging=null; });
 canvas.addEventListener('keydown',event=>{
   if(event.key==='ArrowLeft' || event.key==='ArrowRight') {
     event.preventDefault(); x=clamp(x+(event.key==='ArrowLeft'?-12:12),12,w-12);
