@@ -15,7 +15,15 @@ const fruitNames = ["대추","매실","감","사과","배","수박"];
 const radii = [14,19,26,34,43,54];
 const colors = ["#983e32","#81a94b","#e68035","#cd4944","#d1a450","#528956"];
 const w = canvas.width, h = canvas.height;
-let mode = 'home', player = '', deadline = 0, score = 0, solved = 0, deck = [], index = 0;
+let mode = 'home', player = '', cls = '', num = '', deadline = 0, score = 0, solved = 0, deck = [], index = 0;
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz_IO4N5AVtXJZmw_ybG5-FWuXPAKZz7XIQLwkUtjC8R52weBWLhyyLMNu0iu_no3iRKQ/exec';
+function submitGas(sheet) {
+  try {
+    fetch(GAS_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({worksheetTitle:sheet, grade:'3', class:cls, number:num, name:player, noReflection:true})
+    });
+  } catch {}
+}
 let x = w / 2, fruit = 0, earned = false, bodies = [], attempted = 0, phase = '';
 let frame = 0, lastTime = 0, carry = 0, crowded = 0, runId;
 let nextFruit = 0, effects = [], dragging = null;
@@ -54,6 +62,7 @@ function updateResumeButton() {
   if (saved) button.textContent = '이어서 풀기 · ' + saved.index + '/100 완료';
 }
 function showExamResults() {
+  submitGas('전환기_한능검100제');
   ++rankRequest;
   screen('results');
   $('resultTag').textContent = '한능검 심화 · 시간 제한 없음';
@@ -510,12 +519,15 @@ function showResults(record) {
 }
 function finish() {
   cancelAnimationFrame(frame);
+  submitGas('전환기_기억의씨앗');
   showResults({id:runId,name:player,score,solved,at:Date.now()});
 }
 
 $('entry').addEventListener('submit',event => {
   event.preventDefault();
   player = $('nick').value.trim();
+  cls = $('cls').value.trim();
+  num = $('num').value.trim();
   if (player) {
     const training=event.submitter?.value!=='timed';
     const saved=training ? readCheckpoint() : null;

@@ -541,13 +541,23 @@ function readSave() {
 }
 
 /* ---------- 시작·종료 ---------- */
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz_IO4N5AVtXJZmw_ybG5-FWuXPAKZz7XIQLwkUtjC8R52weBWLhyyLMNu0iu_no3iRKQ/exec';
+function submitGas(sheet, name, cls, num) {
+  try {
+    fetch(GAS_URL, {method:'POST', mode:'no-cors', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({worksheetTitle:sheet, grade:'3', class:cls, number:num, name:name, noReflection:true})
+    });
+  } catch {}
+}
 function setupFromForm() {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const era = mode === 'exam' ? document.querySelector('input[name=era]:checked').value : 'all';
   const length = document.querySelector('input[name=length]:checked').value;
   const player = $('nickname').value.trim() || '학생';
+  const cls = $('cls').value.trim();
+  const num = $('num').value.trim();
   prefs.name = $('nickname').value.trim(); writeJSON(PREF_KEY, prefs);
-  return {mode, era, length, player};
+  return {mode, era, length, player, cls, num};
 }
 function startGame(saved) {
   audio();
@@ -590,6 +600,7 @@ function win(nb) {
   if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
   const rec = {name:S.player, mode:S.mode, era:S.era, length:S.length, asked:S.asked, first:S.first, solved:S.solved, score:S.score, bestStreak:S.bestStreak, at:Date.now()};
   const recs = (readJSON(RECORD_KEY) || []); recs.unshift(rec); writeJSON(RECORD_KEY, recs.slice(0, 40));
+  submitGas('전환기_독립의씨앗', S.player, S.cls || '', S.num || '');
   setTimeout(showWin, 1900);
 }
 function showWin() {
