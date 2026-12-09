@@ -528,7 +528,9 @@ $('entry').addEventListener('submit',event => {
   player = $('nick').value.trim();
   cls = $('cls').value.trim();
   num = $('num').value.trim();
-  if (player) {
+  if (!cls || !num) {
+    alert('반과 번호를 입력해야 게임을 시작할 수 있어요.');
+  } else if (player) {
     const training=event.submitter?.value!=='timed';
     const saved=training ? readCheckpoint() : null;
     if (saved && saved.player===player) start(true,saved);

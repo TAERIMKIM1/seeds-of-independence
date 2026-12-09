@@ -634,6 +634,8 @@ function renderHomeChain() { renderChain($('homeChain'), CHAINS[document.querySe
 document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { $('eras').hidden = r.value !== 'exam' || !r.checked; }));
 document.querySelectorAll('input[name=length]').forEach(r => r.addEventListener('change', renderHomeChain));
 $('startBtn').onclick = () => {
+  const cls = $('cls').value.trim(), num = $('num').value.trim();
+  if (!cls || !num) { alert('반과 번호를 입력해야 게임을 시작할 수 있어요.'); return; }
   const btn = $('startBtn');
   if (readSave() && !btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = '한 번 더 누르면 새로 시작 (저장된 진행은 지워져요)'; return; }
   delete btn.dataset.armed; btn.textContent = '게임 시작';
